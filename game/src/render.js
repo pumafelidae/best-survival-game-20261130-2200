@@ -240,10 +240,10 @@ export function createRenderer(canvas, seed, nodes) {
     ctx.beginPath();
     ctx.ellipse(16, 0, 8, 6, 0, 0, Math.PI * 2);
     ctx.fill();
-    ctx.fillStyle = '#ff4d3d';
+    ctx.fillStyle = '#ff5a2a';
     ctx.beginPath();
-    ctx.arc(20, -3, 2.2, 0, Math.PI * 2);
-    ctx.arc(20, 3, 2.2, 0, Math.PI * 2);
+    ctx.arc(20, -3, 3, 0, Math.PI * 2);
+    ctx.arc(20, 3, 3, 0, Math.PI * 2);
     ctx.fill();
     // Tail.
     ctx.strokeStyle = '#6d6d78';
@@ -364,6 +364,50 @@ export function createRenderer(canvas, seed, nodes) {
     ctx.drawImage(lightCanvas, 0, 0);
   }
 
+  // Wolf eyes glow through the dark: drawn AFTER the lighting overlay, in screen space,
+  // so the night threat stays readable even outside the fire-light. Same facing math as
+  // drawWolf, so each glint sits exactly on the eye it belongs to.
+  function drawWolfEyeGlow(state, cam, zoom) {
+    if (daylight(state.time) >= 0.5) return;
+    ctx.save();
+    ctx.shadowColor = '#ff4d1a';
+    ctx.shadowBlur = 14 * zoom;
+    for (const wolf of state.wolves) {
+      const dir = Math.atan2(wolf.y - (wolf.py ?? wolf.y), wolf.x - (wolf.px ?? wolf.x));
+      const cos = Math.cos(Number.isFinite(dir) ? dir : 0);
+      const sin = Math.sin(Number.isFinite(dir) ? dir : 0);
+      for (const side of [-3, 3]) {
+        const ex = wolf.x + 20 * cos - side * sin;
+        const ey = wolf.y + 20 * sin + side * cos;
+        const sx = (ex - cam.x) * zoom;
+        const sy = (ey - cam.y) * zoom;
+        if (sx < -20 || sx > VIEW.width + 20 || sy < -20 || sy > VIEW.height + 20) continue;
+        ctx.fillStyle = '#ff6a2a';
+        ctx.beginPath();
+        ctx.arc(sx, sy, 3.5 * zoom, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+    ctx.shadowBlur = 0;
+    ctx.fillStyle = '#ffd27a';
+    for (const wolf of state.wolves) {
+      const dir = Math.atan2(wolf.y - (wolf.py ?? wolf.y), wolf.x - (wolf.px ?? wolf.x));
+      const cos = Math.cos(Number.isFinite(dir) ? dir : 0);
+      const sin = Math.sin(Number.isFinite(dir) ? dir : 0);
+      for (const side of [-3, 3]) {
+        const ex = wolf.x + 20 * cos - side * sin;
+        const ey = wolf.y + 20 * sin + side * cos;
+        const sx = (ex - cam.x) * zoom;
+        const sy = (ey - cam.y) * zoom;
+        if (sx < -20 || sx > VIEW.width + 20 || sy < -20 || sy > VIEW.height + 20) continue;
+        ctx.beginPath();
+        ctx.arc(sx, sy, 1.6 * zoom, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+    ctx.restore();
+  }
+
   function bar(x, y, w, h, ratio, fill, label) {
     ctx.fillStyle = 'rgba(0,0,0,0.6)';
     ctx.fillRect(x - 2, y - 2, w + 4, h + 4);
@@ -460,7 +504,7 @@ export function createRenderer(canvas, seed, nodes) {
       ctx.fillRect(x - 2, invY - 2, w + 4, slotH + 4);
       ctx.fillStyle = buildSelect === entry.type ? '#3a2f1a' : '#2c3442';
       ctx.fillRect(x, invY, w, slotH);
-      ctx.fillStyle = buildSelect === entry.type ? '#3a2f1a' : (afford ? '#fff' : '#9aa3ad');
+      ctx.fillStyle = buildSelect === entry.type ? '#ffd27a' : (afford ? '#fff' : '#9aa3ad');
       ctx.fillText(`[${entry.key}] ${entry.name}`, x + 8, invY + 17);
       ctx.fillText(`${cost.wood} wood · ${cost.stone} stone`, x + 8, invY + 36);
     });
@@ -578,6 +622,7 @@ export function createRenderer(canvas, seed, nodes) {
       drawParticles(state, cam);
       ctx.restore();
       drawLighting(state, cam, zoom);
+      drawWolfEyeGlow(state, cam, zoom);
       // Build ghost in screen space.
       if (ghost && screen === SCREEN_PLAY) {
         const wx = (ghost.x - cam.x) * zoom;
